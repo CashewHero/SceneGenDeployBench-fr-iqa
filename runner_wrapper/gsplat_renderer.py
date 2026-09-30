@@ -175,7 +175,9 @@ def render_panorama_outputs(
             packed=True,
             render_mode="RGB+ED" if include_depth else "RGB",
         )
-        rgb = render[0, ..., :3] + (1.0 - alpha[0])
+        # gsplat returns RGB accumulated over a black background. Keep it as-is so
+        # uncovered and partially covered regions preserve the model's alpha.
+        rgb = render[0, ..., :3]
         rgb_faces.append(rgb.permute(2, 0, 1).clamp(0, 1))
         if include_depth:
             # gsplat's expected depth is along the cube-face optical axis. Convert

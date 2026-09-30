@@ -67,12 +67,14 @@ Manual run:
 docker run --rm -p 58090:58090 \
   -e RUNNER_NAME=fr_iqa \
   -e RUNNER_TYPE=evaluator \
-  -e RUNNER_VERSION=0.1.9 \
+  -e RUNNER_VERSION=0.1.10 \
   -v "$PWD/data:/data" \
   my-model-runner
 ```
 
 Submit `runner_wrapper/examples/evaluator_job_request.json` to `POST /run-job`, then poll `GET /status`.
+
+The 3DGS renderers use the RGB accumulated by `gsplat` directly. Regions with no Gaussian coverage render black, and partial coverage retains the model's alpha-weighted color.
 
 ## Publish An Image
 
