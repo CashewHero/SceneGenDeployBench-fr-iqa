@@ -27,7 +27,7 @@ from runner_wrapper.files import publish_directory, publish_file
 from runner_wrapper.job_logging import tee_job_output
 from runner_wrapper.measurements import ResourceMonitor
 
-logger = logging.getLogger("runner_wrapper.fr_iqa_adapter")
+logger = logging.getLogger("runner_wrapper.adapter.fr_iqa")
 
 SUPPORTED_METRICS = ("psnr", "ssim", "lpips", "ws_psnr", "dists")
 METRIC_ALIASES = {"ws-psnr": "ws_psnr"}

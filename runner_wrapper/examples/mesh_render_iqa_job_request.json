@@ -1,0 +1,75 @@
+{
+  "contract_version": 1,
+  "job": {
+    "job_id": "smoke-mesh-render-iqa-job-1",
+    "batch_id": "smoke-mesh-render-iqa-batch-1",
+    "job_type": "evaluation",
+    "primary_sample": "sample-1",
+    "primary_sample_metadata": {
+      "pose_convention": "camera_to_world",
+      "pose_coordinate_system": "NED",
+      "pose_units": "meters"
+    },
+    "primary_output_metadata": {
+      "scene_scale": 1.0,
+      "scene_coordinate_system": "BRU"
+    },
+    "source_job_id": "smoke-generation-job-1",
+    "attempt": 1,
+    "timeout_seconds": 1800,
+    "parameters": {
+      "metrics": "all",
+      "scene_scale_overwrite": null,
+      "scene_coordinate_system_overwrite": null,
+      "output_images": true,
+      "max_distance": 50.0,
+      "max_references": 10
+    }
+  },
+  "inputs": {
+    "data": {
+      "sample-1": {
+        "image": "/data/datasets/smoke/reference-panorama.png",
+        "camera_pose": {
+          "position": [
+            10.0,
+            5.0,
+            0.0
+          ],
+          "rotation_quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "sample-1": {
+        "mesh": "/data/output/hunyuanworld-panorama@0.1.0/smoke/sample-1/mesh.ply"
+      }
+    },
+    "references": {
+      "sample-2": {
+        "image": "/data/datasets/smoke/reference-panorama-2.png",
+        "camera_pose": {
+          "position": [
+            11.0,
+            5.0,
+            0.0
+          ],
+          "rotation_quaternion_xyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      }
+    }
+  },
+  "runtime": {
+    "output_dir": "/data/output/mesh_render_iqa/smoke/sample-1"
+  }
+}

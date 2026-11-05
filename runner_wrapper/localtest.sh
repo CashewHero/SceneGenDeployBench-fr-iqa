@@ -17,14 +17,15 @@ HOST_PORT="${RUNNER_HOST_PORT:-58090}"
 DATA_DIR="${RUNNER_DATA_DIR:-${REPO_ROOT}/data}"
 RUNNER_NAME="${RUNNER_NAME:-fr_iqa}"
 RUNNER_TYPE="${RUNNER_TYPE:-evaluator}"
-RUNNER_VERSION="${RUNNER_VERSION:-0.1.10}"
-RUNNER_ADAPTER="${RUNNER_ADAPTER:-runner_wrapper.fr_iqa_adapter:run_job}"
+RUNNER_VERSION="${RUNNER_VERSION:-0.1.11}"
+RUNNER_ADAPTER="${RUNNER_ADAPTER:-runner_wrapper.adapter.fr_iqa:run_job}"
 REQUEST_FILE="${RUNNER_REQUEST_FILE:-${SCRIPT_DIR}/examples/${RUNNER_TYPE}_job_request.json}"
 
 usage() {
   cat <<EOF
 Usage:
   runner_wrapper/localtest.sh test
+  runner_wrapper/localtest.sh render-test
   runner_wrapper/localtest.sh build
   runner_wrapper/localtest.sh run
   runner_wrapper/localtest.sh smoke
@@ -42,6 +43,7 @@ Environment:
   RUNNER_ADAPTER=${RUNNER_ADAPTER}
   RUNNER_REQUEST_FILE=${REQUEST_FILE}
   RUNNER_DATA_DIR=${DATA_DIR}
+  RUNNER_GPUS=${RUNNER_GPUS:-} (render-test defaults to all)
 
 EOF
 }
@@ -54,6 +56,15 @@ require_tools() {
 run_tests() {
   PYTHONPATH="${REPO_ROOT}" \
     python3 -m unittest discover -s "${SCRIPT_DIR}/tests" -v
+}
+
+run_render_tests() {
+  docker run --rm --gpus "${RUNNER_GPUS:-all}" \
+    --user "$(id -u):$(id -g)" \
+    -e NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics \
+    -e RUNNER_RENDER_TESTS=1 \
+    "${IMAGE}" \
+    python -m unittest runner_wrapper.tests.test_mesh_rendering -v
 }
 
 build_image() {
@@ -106,6 +117,7 @@ run_container() {
     -e "RUNNER_VERSION=${RUNNER_VERSION}"
     -e "RUNNER_CONTRACT_VERSION=1"
     -e "RUNNER_ADAPTER=${RUNNER_ADAPTER}"
+    -e NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
     -e "PATH_DATASETS=/data/datasets"
     -e "PATH_MODEL_CACHE=/data/model_cache"
     -e "PATH_OUTPUT=/data/output"
@@ -116,10 +128,16 @@ run_container() {
     env_args+=(-e "RUNNER_LOG_LEVEL=${RUNNER_LOG_LEVEL}")
   fi
 
+  local gpu_args=()
+  if [[ -n "${RUNNER_GPUS:-}" ]]; then
+    gpu_args+=(--gpus "${RUNNER_GPUS}")
+  fi
+
   docker run -d \
     --name "${CONTAINER}" \
     -p "${HOST_PORT}:58090" \
     "${env_args[@]}" \
+    "${gpu_args[@]}" \
     -v "${DATA_DIR}:/data" \
     "${IMAGE}" >/dev/null
 
@@ -197,6 +215,9 @@ main() {
 
   require_tools
   case "${1:-smoke}" in
+    render-test)
+      run_render_tests
+      ;;
     build)
       build_image
       ;;

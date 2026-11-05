@@ -1,6 +1,6 @@
 # Runner Wrapper
 
-`runner_wrapper/` turns a model repository into a SceneGenDeployBench runner image. It provides the HTTP server, job logging, resource measurements, Docker wiring, examples, and local test helper. A model repository normally only needs a model-specific `adapter.py` and runner catalog.
+`runner_wrapper/` provides the HTTP server, job logging, resource measurements, Docker wiring, examples, and local test helper. This repository groups its evaluation adapters in `adapter/` and its scene renderers in `renderer/`. See the repository README for supported runners and formats.
 
 The directory `runner_wrapper/` is self-contained so it can be copied or pulled as a subtree without the main repository.
 
@@ -30,7 +30,8 @@ The main files are:
 
 ```text
 runner_wrapper/
-  adapter.py       model-specific job implementation
+  adapter/        image, render and scale-calibration jobs
+  renderer/       Gaussian and mesh rendering
   files.py         compatible artifact publication
   server.py        shared HTTP runner server
   Dockerfile       runner image build
@@ -67,7 +68,7 @@ Manual run:
 docker run --rm -p 58090:58090 \
   -e RUNNER_NAME=fr_iqa \
   -e RUNNER_TYPE=evaluator \
-  -e RUNNER_VERSION=0.1.10 \
+  -e RUNNER_VERSION=0.1.11 \
   -v "$PWD/data:/data" \
   my-model-runner
 ```

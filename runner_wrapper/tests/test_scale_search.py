@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from runner_wrapper.scale_search import (
+from runner_wrapper.adapter.scale_search import (
     initial_scale,
     logarithmic_points,
     next_range,

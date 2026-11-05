@@ -12,6 +12,8 @@ from equilib import cube2equi
 from gsplat.rendering import rasterization
 from plyfile import PlyData
 
+from runner_wrapper.renderer.panorama import _canonical_cube_viewmats
+
 
 def _properties(vertex: Any, names: list[str]) -> np.ndarray:
     return np.stack([np.asarray(vertex[name], dtype=np.float32) for name in names], axis=-1)
@@ -78,43 +80,6 @@ def load_graphdeco_ply(path: Path, device: torch.device) -> dict[str, torch.Tens
         "colors": torch.from_numpy(colors).to(device),
         "sh_degree": sh_degree,
     }
-
-
-def _rotation_x(degrees: float, device: torch.device) -> torch.Tensor:
-    angle = math.radians(degrees)
-    cosine, sine = math.cos(angle), math.sin(angle)
-    return torch.tensor(
-        [[1, 0, 0, 0], [0, cosine, -sine, 0], [0, sine, cosine, 0], [0, 0, 0, 1]],
-        dtype=torch.float32,
-        device=device,
-    )
-
-
-def _rotation_y(degrees: float, device: torch.device) -> torch.Tensor:
-    angle = math.radians(degrees)
-    cosine, sine = math.cos(angle), math.sin(angle)
-    return torch.tensor(
-        [[cosine, 0, sine, 0], [0, 1, 0, 0], [-sine, 0, cosine, 0], [0, 0, 0, 1]],
-        dtype=torch.float32,
-        device=device,
-    )
-
-
-def _canonical_cube_viewmats(device: torch.device) -> list[torch.Tensor]:
-    # Render cubemap faces in canonical panorama order using Graphdeco camera axes.
-    cube_views = [
-        # Equilib order: front, right, back, left, up, down.
-        _rotation_y(270, device),
-        torch.eye(4, dtype=torch.float32, device=device),
-        _rotation_y(90, device),
-        _rotation_y(180, device),
-        _rotation_x(90, device) @ _rotation_y(270, device),
-        _rotation_x(-90, device) @ _rotation_y(270, device),
-    ]
-    graphdeco_camera_axes = torch.diag(
-        torch.tensor([-1, -1, 1, 1], dtype=torch.float32, device=device)
-    )
-    return [graphdeco_camera_axes @ view for view in cube_views]
 
 
 @torch.inference_mode()
@@ -228,3 +193,22 @@ def render_panorama(
         world_to_camera,
     )
     return image
+
+
+class GaussianRenderer:
+    def __init__(self, path: Path, device: torch.device):
+        self.device = device
+        self.splats = load_graphdeco_ply(path, device)
+        self.statistics = {"gaussian_count": int(self.splats["means"].shape[0])}
+
+    def render(
+        self, width: int, height: int, world_to_camera: torch.Tensor,
+        *, include_depth: bool = False,
+    ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
+        return render_panorama_outputs(
+            self.splats, width, height, self.device, world_to_camera,
+            include_depth=include_depth,
+        )
+
+    def close(self) -> None:
+        self.splats.clear()

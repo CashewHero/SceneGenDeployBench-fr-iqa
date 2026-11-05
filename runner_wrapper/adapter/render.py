@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Render 3DGS panoramas at primary and reference camera poses."""
+"""Evaluate rendered Gaussian or mesh panoramas at known camera poses."""
 
 import logging
 import math
@@ -13,7 +13,7 @@ from typing import Any
 import torch
 from PIL import Image, ImageDraw
 
-from runner_wrapper.fr_iqa_adapter import (
+from runner_wrapper.adapter.fr_iqa import (
     create_image_quality_evaluator,
     _evaluate,
     _load_rgb_image,
@@ -24,10 +24,10 @@ from runner_wrapper.fr_iqa_adapter import (
     _write_metrics_file,
     event_message,
 )
-from runner_wrapper.gsplat_renderer import load_graphdeco_ply, render_panorama
+from runner_wrapper.renderer import load_scene_renderer
 from runner_wrapper.job_logging import tee_job_output
 from runner_wrapper.measurements import ResourceMonitor
-from runner_wrapper.scale_search import (
+from runner_wrapper.adapter.scale_search import (
     resolve_scene_coordinate_system,
     resolve_scene_scale,
     scene_coordinate_basis,
@@ -35,7 +35,7 @@ from runner_wrapper.scale_search import (
     scene_scale,
 )
 
-logger = logging.getLogger("runner_wrapper.render_3dgs_adapter")
+logger = logging.getLogger("runner_wrapper.adapter.render")
 
 
 def _required_file(mapping: Any, data_type: str, field_name: str) -> Path:
@@ -322,14 +322,18 @@ def _annotate_metrics(
     return metrics
 
 
-def run_job(job_request: dict[str, Any]) -> dict[str, Any]:
+def run_mesh_job(job_request: dict[str, Any]) -> dict[str, Any]:
+    return run_job(job_request, scene_type="mesh")
+
+
+def run_job(job_request: dict[str, Any], *, scene_type: str = "3dgs") -> dict[str, Any]:
     started_at = time.time()
     workspace_root = Path(job_request["runtime"]["workspace_dir"])
     workspace_root.mkdir(parents=True, exist_ok=True)
     variant = _variant_key(job_request, "render")
     log_name = f"runner-{variant}.log"
     with tee_job_output(workspace_root / log_name):
-        return _run_job_logged(job_request, started_at, workspace_root, variant, log_name)
+        return _run_job_logged(job_request, started_at, workspace_root, variant, log_name, scene_type)
 
 
 def _run_job_logged(
@@ -338,8 +342,10 @@ def _run_job_logged(
     workspace_root: Path,
     variant: str,
     log_name: str,
+    scene_type: str,
 ) -> dict[str, Any]:
     monitor: ResourceMonitor | None = None
+    renderer = None
     metrics_name = f"metrics-{variant}.json"
     metrics_path = workspace_root / metrics_name
     inputs: dict[str, dict[str, dict[str, Any]]] = {}
@@ -347,7 +353,7 @@ def _run_job_logged(
 
     try:
         if not torch.cuda.is_available():
-            raise RuntimeError("3DGS rendering requires an NVIDIA CUDA GPU")
+            raise RuntimeError("Scene rendering requires an NVIDIA CUDA GPU")
 
         job = job_request["job"]
         inputs = _normalize_inputs(job_request.get("inputs"))
@@ -368,10 +374,10 @@ def _run_job_logged(
             "image",
             f"inputs.data.{primary_sample}.image",
         )
-        splat_path = _required_file(
+        scene_path = _required_file(
             candidate_samples[primary_sample],
-            "3dgs",
-            f"inputs.candidate.{primary_sample}.3dgs",
+            scene_type,
+            f"inputs.candidate.{primary_sample}.{scene_type}",
         )
         raw_parameters = job.get("parameters") or {}
         if not isinstance(raw_parameters, dict):
@@ -486,7 +492,8 @@ def _run_job_logged(
                 "render_evaluation_started",
                 job_id=job["job_id"],
                 primary_sample=primary_sample,
-                scene_3dgs=str(splat_path),
+                scene_type=scene_type,
+                scene_path=str(scene_path),
                 reference_count=len(reference_samples),
                 selected_reference_count=len(views) - 1,
                 skipped_reference_count=len(skipped_views),
@@ -507,7 +514,7 @@ def _run_job_logged(
 
         device = torch.device("cuda")
         load_started_at = time.time()
-        splats = load_graphdeco_ply(splat_path, device)
+        renderer = load_scene_renderer(scene_path, scene_type, device)
         evaluator = create_image_quality_evaluator(
             selected_metrics,
             device,
@@ -517,7 +524,7 @@ def _run_job_logged(
             event_message(
                 "render_resources_loaded",
                 job_id=job["job_id"],
-                gaussian_count=int(splats["means"].shape[0]),
+                **renderer.statistics,
                 device=str(device),
                 elapsed_seconds=round(time.time() - load_started_at, 3),
             )
@@ -530,11 +537,9 @@ def _run_job_logged(
             view_started_at = time.time()
             sample_id = str(view["sample"])
             reference, reference_info = _load_rgb_image(Path(view["image"]))
-            image = render_panorama(
-                splats,
+            image, _, _ = renderer.render(
                 width=int(reference_info["width"]),
                 height=int(reference_info["height"]),
-                device=device,
                 world_to_camera=view["world_to_camera"] @ scene_to_renderer,
             )
             candidate = image.detach().cpu().unsqueeze(0)
@@ -579,7 +584,8 @@ def _run_job_logged(
             )
             del reference, image, candidate
 
-        del splats
+        renderer.close()
+        renderer = None
         torch.cuda.empty_cache()
         resource_metrics = monitor.stop()
         monitor = None
@@ -645,7 +651,7 @@ def _run_job_logged(
     except Exception as exc:
         resource_metrics = monitor.stop() if monitor is not None else []
         completed_at = time.time()
-        print(f"3DGS render evaluation failed: {exc}", file=sys.stderr, flush=True)
+        print(f"{scene_type} render evaluation failed: {exc}", file=sys.stderr, flush=True)
         traceback.print_exc()
         _write_metrics_file(
             metrics_path,
@@ -667,9 +673,13 @@ def _run_job_logged(
                 {"artifact_type": "metric_summary", "path": metrics_name},
             ],
             "failure": {
-                "code": "3DGS_RENDER_IQA_FAILED",
+                "code": f"{scene_type.upper()}_RENDER_IQA_FAILED",
                 "message": str(exc),
                 "retryable": False,
                 "stage": "adapter",
             },
         }
+
+    finally:
+        if renderer is not None:
+            renderer.close()

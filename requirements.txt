@@ -4,3 +4,6 @@ Pillow>=11,<13
 plyfile==1.1.4
 pyequilib==0.6.0
 torchmetrics==1.9.0
+trimesh==4.11.3
+pyrender==0.1.45
+pyglet==1.5.31

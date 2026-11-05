@@ -16,7 +16,7 @@ import numpy as np
 import torch
 from PIL import Image, ImageDraw
 
-from runner_wrapper.fr_iqa_adapter import (
+from runner_wrapper.adapter.fr_iqa import (
     METRIC_ALIASES,
     SUPPORTED_METRICS,
     create_image_quality_evaluator,
@@ -28,10 +28,10 @@ from runner_wrapper.fr_iqa_adapter import (
     _write_metrics_file,
     event_message,
 )
-from runner_wrapper.gsplat_renderer import load_graphdeco_ply, render_panorama_outputs
+from runner_wrapper.renderer import load_scene_renderer
 from runner_wrapper.job_logging import tee_job_output
 from runner_wrapper.measurements import ResourceMonitor
-from runner_wrapper.render_3dgs_adapter import (
+from runner_wrapper.adapter.render import (
     _max_distance,
     _max_references,
     _normalized_world_to_camera,
@@ -39,7 +39,7 @@ from runner_wrapper.render_3dgs_adapter import (
     _save_image,
     _scene_to_renderer_basis,
 )
-from runner_wrapper.scale_search import (
+from runner_wrapper.adapter.scale_search import (
     initial_scale,
     logarithmic_points,
     next_range,
@@ -52,7 +52,7 @@ from runner_wrapper.scale_search import (
     upper_trimmed_weighted_mean,
 )
 
-logger = logging.getLogger("runner_wrapper.scale_calibration_adapter")
+logger = logging.getLogger("runner_wrapper.adapter.scale_calibration")
 
 SCALE_FIELDS_PREFIX = [
     "evaluation_id", "round", "point", "scale",
@@ -261,7 +261,7 @@ def _load_depth(path: Path, encoding: str) -> np.ndarray:
 def _validate_depth_representation(representation: str) -> None:
     if representation != "ray_distance":
         raise ValueError(
-            "3dgs scale calibration requires "
+            "scene scale calibration requires "
             "job.primary_sample_metadata.depth.representation=ray_distance"
         )
 
@@ -562,14 +562,18 @@ def _save_scale_chart(rows: list[dict[str, Any]], path: Path) -> bool:
     return True
 
 
-def run_job(job_request: dict[str, Any]) -> dict[str, Any]:
+def run_mesh_job(job_request: dict[str, Any]) -> dict[str, Any]:
+    return run_job(job_request, scene_type="mesh")
+
+
+def run_job(job_request: dict[str, Any], *, scene_type: str = "3dgs") -> dict[str, Any]:
     started_at = time.time()
     workspace_root = Path(job_request["runtime"]["workspace_dir"])
     workspace_root.mkdir(parents=True, exist_ok=True)
     variant = _variant_key(job_request, "scale")
     log_name = f"runner-{variant}.log"
     with tee_job_output(workspace_root / log_name):
-        return _run_job_logged(job_request, started_at, workspace_root, variant, log_name)
+        return _run_job_logged(job_request, started_at, workspace_root, variant, log_name, scene_type)
 
 
 def _run_job_logged(
@@ -578,8 +582,10 @@ def _run_job_logged(
     workspace_root: Path,
     variant: str,
     log_name: str,
+    scene_type: str,
 ) -> dict[str, Any]:
     monitor: ResourceMonitor | None = None
+    renderer = None
     metrics_name = f"metrics-{variant}.json"
     metrics_path = workspace_root / metrics_name
     output_variant: str | None = None
@@ -587,16 +593,16 @@ def _run_job_logged(
     parameters: dict[str, Any] = {}
     try:
         if not torch.cuda.is_available():
-            raise RuntimeError("3DGS scale calibration requires an NVIDIA CUDA GPU")
+            raise RuntimeError("Scene scale calibration requires an NVIDIA CUDA GPU")
         job = job_request["job"]
         primary_sample = str(job["primary_sample"])
         inputs = _normalize_inputs(job_request.get("inputs"))
         data = inputs.get("data", {}).get(primary_sample, {})
         candidate = inputs.get("candidate", {}).get(primary_sample)
-        splat_path = _required_file(
+        scene_path = _required_file(
             candidate,
-            "3dgs",
-            f"inputs.candidate.{primary_sample}.3dgs",
+            scene_type,
+            f"inputs.candidate.{primary_sample}.{scene_type}",
         )
         raw_parameters = job.get("parameters") or {}
         if not isinstance(raw_parameters, dict):
@@ -821,7 +827,7 @@ def _run_job_logged(
         )
         device = torch.device("cuda")
         load_started_at = time.time()
-        splats = load_graphdeco_ply(splat_path, device)
+        renderer = load_scene_renderer(scene_path, scene_type, device)
         evaluator = (
             create_image_quality_evaluator(
                 selected_metrics,
@@ -835,7 +841,7 @@ def _run_job_logged(
             event_message(
                 "scale_calibration_resources_loaded",
                 job_id=job["job_id"],
-                gaussian_count=int(splats["means"].shape[0]),
+                **renderer.statistics,
                 device=str(device),
                 elapsed_seconds=round(time.time() - load_started_at, 3),
             )
@@ -851,11 +857,9 @@ def _run_job_logged(
                 scene_scale=scale,
                 coordinate_system=pose_coordinate_system,
             )
-            image, depth, alpha = render_panorama_outputs(
-                splats,
+            image, depth, alpha = renderer.render(
                 width=int(view["width"]),
                 height=int(view["height"]),
-                device=device,
                 world_to_camera=world_to_camera @ scene_to_renderer,
                 include_depth=True,
             )
@@ -1254,7 +1258,8 @@ def _run_job_logged(
             REFERENCE_FIELDS_PREFIX + selected_metrics + REFERENCE_FIELDS_SUFFIX,
             reference_rows,
         )
-        del splats
+        renderer.close()
+        renderer = None
         torch.cuda.empty_cache()
         resource_metrics = monitor.stop()
         monitor = None
@@ -1334,7 +1339,7 @@ def _run_job_logged(
     except Exception as exc:
         resource_metrics = monitor.stop() if monitor is not None else []
         completed_at = time.time()
-        print(f"3DGS scale calibration failed: {exc}", file=sys.stderr, flush=True)
+        print(f"{scene_type} scale calibration failed: {exc}", file=sys.stderr, flush=True)
         traceback.print_exc()
         _write_metrics_file(
             metrics_path,
@@ -1355,9 +1360,13 @@ def _run_job_logged(
                 {"artifact_type": "metric_summary", "path": metrics_name},
             ],
             "failure": {
-                "code": "3DGS_SCALE_CALIBRATION_FAILED",
+                "code": f"{scene_type.upper()}_SCALE_CALIBRATION_FAILED",
                 "message": str(exc),
                 "retryable": False,
                 "stage": "adapter",
             },
         }
+
+    finally:
+        if renderer is not None:
+            renderer.close()

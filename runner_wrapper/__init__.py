@@ -1,1 +1,1 @@
-# Package marker for imports such as runner_wrapper.fr_iqa_adapter.
+# Package marker for imports such as runner_wrapper.adapter.fr_iqa.

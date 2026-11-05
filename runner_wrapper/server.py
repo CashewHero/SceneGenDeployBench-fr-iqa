@@ -86,7 +86,7 @@ class RunnerSettings:
             idle_timeout_seconds=int(os.getenv("RUNNER_IDLE_TIMEOUT_SECONDS", "900")),
             startup_timeout_seconds=float(os.getenv("RUNNER_STARTUP_TIMEOUT_SECONDS", "60")),
             adapter_target=os.getenv(
-                "RUNNER_ADAPTER", "runner_wrapper.fr_iqa_adapter:run_job"
+                "RUNNER_ADAPTER", "runner_wrapper.adapter.fr_iqa:run_job"
             ),
         )
 
