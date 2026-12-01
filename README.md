@@ -12,6 +12,8 @@ Mesh inputs use the semantic type `mesh` and support triangle PLY with vertex or
 
 Mesh rendering uses Trimesh and Pyrender with headless EGL. It renders both sides of triangles, uses vertex colors or base-color textures without added lighting, and leaves uncovered pixels black. Uncolored meshes use neutral gray. PBR lighting, normal maps and other shading effects are not evaluated. Mesh depth is the nearest visible surface's radial camera distance; Gaussian depth retains gsplat's alpha-weighted expected depth. Both use six cubemap faces to produce 2:1 equirectangular panoramas with dimensions divisible by 8.
 
+Both scale calibration runners return `best_scene_scale` as a numeric result field. A downstream render stage can set `scene_scale_overwrite` to `${{ stages.scale_calibration.outputs.best_scene_scale }}` when its scale calibration stage is named `scale_calibration`.
+
 Scale calibration removes the highest-loss 5% of valid views before computing each objective mean. For each depth view it also excludes the 5% highest loss values.
 
 All scene runners read `primary_output_metadata.scene_coordinate_system` and convert the scene axes to the renderer's FUR convention, where +X is front, +Y is up, and +Z is right. Missing metadata defaults to FUR. Set `scene_coordinate_system_overwrite` to replace missing or incorrect metadata without modifying the asset. Preserve each generator's origin and scale metadata; HunyuanWorld supplies a combined mesh with `BRU` axes and the primary viewpoint as its origin.

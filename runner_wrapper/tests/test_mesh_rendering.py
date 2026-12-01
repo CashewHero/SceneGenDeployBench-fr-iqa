@@ -195,6 +195,7 @@ class MeshRenderingTests(unittest.TestCase):
                 result = run_mesh_job(request)
                 self.assertEqual(result["status"], "completed", result.get("failure"))
                 metrics = {metric["name"]: metric["value"] for metric in result["metrics"]}
+                self.assertEqual(result["best_scene_scale"], metrics["best_scene_scale"])
                 self.assertAlmostEqual(metrics["best_scene_scale"], expected_scale, delta=0.04)
                 self.assertTrue(metrics["converged"])
                 for filename in result["output_files"]["primary"].values():

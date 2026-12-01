@@ -2,7 +2,7 @@ catalog_version: 1
 
 runners:
   - runner: fr_iqa
-    version: 0.1.11
+    version: 0.1.12
     latest: true
     display_name: Full-Reference Image Quality
     kind: evaluator
@@ -26,14 +26,14 @@ runners:
     launcher:
       driver: docker
       compat_version: 1
-      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.11
+      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.12
       endpoint:
         port: 58090
       env:
         RUNNER_ADAPTER: runner_wrapper.adapter.fr_iqa:run_job
 
   - runner: 3dgs_render_iqa
-    version: 0.1.11
+    version: 0.1.12
     latest: true
     display_name: 3DGS Render Image Quality
     kind: evaluator
@@ -69,7 +69,7 @@ runners:
     launcher:
       driver: docker
       compat_version: 1
-      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.11
+      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.12
       gpus: all
       endpoint:
         port: 58090
@@ -77,7 +77,7 @@ runners:
         RUNNER_ADAPTER: runner_wrapper.adapter.render:run_job
 
   - runner: 3dgs_scale_calibration
-    version: 0.1.11
+    version: 0.1.12
     latest: true
     display_name: 3DGS Scale Calibration
     kind: evaluator
@@ -127,7 +127,7 @@ runners:
     launcher:
       driver: docker
       compat_version: 1
-      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.11
+      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.12
       gpus: all
       endpoint:
         port: 58090
@@ -135,7 +135,7 @@ runners:
         RUNNER_ADAPTER: runner_wrapper.adapter.scale_calibration:run_job
 
   - runner: mesh_render_iqa
-    version: 0.1.11
+    version: 0.1.12
     latest: true
     display_name: Mesh Render Image Quality
     kind: evaluator
@@ -171,7 +171,7 @@ runners:
     launcher:
       driver: docker
       compat_version: 1
-      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.11
+      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.12
       gpus: all
       endpoint:
         port: 58090
@@ -180,7 +180,7 @@ runners:
         RUNNER_ADAPTER: runner_wrapper.adapter.render:run_mesh_job
 
   - runner: mesh_scale_calibration
-    version: 0.1.11
+    version: 0.1.12
     latest: true
     display_name: Mesh Scale Calibration
     kind: evaluator
@@ -230,7 +230,7 @@ runners:
     launcher:
       driver: docker
       compat_version: 1
-      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.11
+      image: ghcr.io/cashewhero/scenegendeploybench-fr-iqa:0.1.12
       gpus: all
       endpoint:
         port: 58090

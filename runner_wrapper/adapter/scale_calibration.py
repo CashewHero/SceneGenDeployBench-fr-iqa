@@ -1324,6 +1324,7 @@ def _run_job_logged(
         )
         return {
             "status": "completed",
+            "best_scene_scale": best_scale,
             "started_at": _timestamp(started_at),
             "completed_at": _timestamp(completed_at),
             "output_files": {
