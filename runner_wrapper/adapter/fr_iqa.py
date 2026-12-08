@@ -12,6 +12,7 @@ import time
 import traceback
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import numpy as np
 import torch
@@ -46,12 +47,13 @@ def _variant_key(
     label: str,
 ) -> str:
     payload = {
+        "job_id": job_request.get("job", {}).get("job_id") or uuid4().hex,
         "inputs": job_request.get("inputs") or {},
         "parameters": job_request.get("job", {}).get("parameters") or {},
     }
     digest = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    ).hexdigest()[:10]
+    ).hexdigest()[:16]
     return f"{label}-{digest}"
 
 
